@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090914">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.webmanifest">
+<title>ROTARY NIGHT V2.0</title>
+
+<style>
+*{
+ box-sizing:border-box;
+ -webkit-tap-highlight-color:transparent;
+}
+body,html{
+ margin:0;
+ width:100%;
+ height:100%;
+ overflow:hidden;
+ background:#080913;
+ color:white;
+ font-family:Tahoma,Arial,sans-serif;
+ overscroll-behavior:none;
+}
+[hidden]{display:none!important}
+canvas{
+ display:block;
+ touch-action:none;
+}
+#world{
+ position:fixed;
+ inset:0;
+}
+#world canvas{
+ width:100%;
+ height:100%;
+}
+button,input,select{
+ font:inherit;
+}
+button{
+ border:1px solid #ffffff35;
+ background:#16182dc9;
+ color:white;
+ border-radius:13px;
+ padding:12px 17px;
+ cursor:pointer;
+ touch-action:manipulation;
+}
+button:disabled{
+ opacity:.4;
+}
+button:active,.pressed{
+ background:#00d9ff55!important;
+ border-color:#00edff!important;
+ transform:scale(.96);
+}
+.overlay{
+ position:fixed;
+ inset:0;
+ display:grid;
+ place-items:center;
+ padding:15px;
+ background:linear-gradient(135deg,#070719ed,#16102bd9);
+ z-index:100;
+ overflow:auto;
+}
+.card{
+ width:min(460px,100%);
+ max-height:95dvh;
+ overflow:auto;
+ padding:24px;
+ border:1px solid #a88dff44;
+ background:#101220ed;
+ border-radius:25px;
+ text-align:center;
+ box-shadow:0 0 60px #721dff25;
+}
+h1{
+ direction:ltr;
+ font-size:clamp(26px,7vw,49px);
+ font-style:italic;
+ margin:10px 0;
+ letter-spacing:-2px;
+}
+h1 span{
+ color:#00edff;
+ text-shadow:0 0 25px #00edff70;
+}
+.subtitle{
+ font-size:11px;
+ color:#c294ff;
+ letter-spacing:4px;
+ direction:ltr;
+}
+.primary{
+ width:100%;
+ padding:17px;
+ margin:12px 0;
+ font-weight:bold;
+ font-size:17px;
+ background:linear-gradient(110deg,#9634ff,#00c8ef);
+}
+.secondary{
+ width:100%;
+ margin:5px 0;
+}
+#status,#offlineStatus{
+ font-size:12px;
+ color:#69f9ce;
+ line-height:2;
+}
+#progress{
+ width:100%;
+ accent-color:#00edff;
+}
+#hud{
+ position:fixed;
+ inset:0;
+ pointer-events:none;
+ direction:ltr;
+ user-select:none;
+ z-index:10;
+}
+#instruments{
+ position:absolute;
+ top:calc(10px + env(safe-area-inset-top));
+ left:calc(12px + env(safe-area-inset-left));
+ border-left:3px solid #00ebff;
+ padding:7px 12px;
+ border-radius:5px;
+ background:linear-gradient(90deg,#050513c9,transparent);
+ min-width:150px;
+}
+#speed{
+ font-size:37px;
+ font-style:italic;
+ font-weight:900;
+}
+.unit{
+ color:#00edff;
+ font-size:11px;
+}
+#gear{
+ color:#ffcf49;
+ font-size:25px;
+ font-weight:bold;
+ margin-left:8px;
+}
+#rpmText,#boostText{
+ font:700 12px monospace;
+ margin:4px 0;
+}
+#rpmTrack{
+ height:6px;
+ width:145px;
+ border-radius:10px;
+ background:#ffffff24;
+ overflow:hidden;
+}
+#rpmBar{
+ height:100%;
+ width:10%;
+ background:linear-gradient(90deg,#1de9ff,#fa42ff,#ff2145);
+}
+#score{
+ position:absolute;
+ top:8%;
+ left:50%;
+ transform:translateX(-50%);
+ text-align:center;
+ white-space:nowrap;
+ color:#ffdc54;
+ font-weight:900;
+ font-style:italic;
+ text-shadow:0 2px 10px #000;
+}
+#score strong{
+ display:block;
+ font-size:27px;
+}
+#topButtons{
+ position:absolute;
+ top:calc(10px + env(safe-area-inset-top));
+ right:calc(10px + env(safe-area-inset-right));
+ display:flex;
+ gap:5px;
+ pointer-events:auto;
+}
+#topButtons button{
+ padding:9px;
+ min-width:40px;
+ font-size:13px;
+}
+#controls{
+ position:fixed;
+ inset:0;
+ direction:ltr;
+ pointer-events:none;
+ z-index:12;
+ user-select:none;
+ -webkit-user-select:none;
+}
+.control{
+ position:absolute;
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ pointer-events:auto;
+ touch-action:none;
+ border:2px solid #ffffff42;
+ background:#13203985;
+ border-radius:20px;
+ font-weight:bold;
+ font-size:13px;
+ backdrop-filter:blur(4px);
+ padding:0;
+}
+#left,#right{
+ width:clamp(54px,10vw,90px);
+ height:clamp(54px,10vw,90px);
+ bottom:calc(24px + env(safe-area-inset-bottom));
+ border-radius:50%;
+ font-size:27px;
+}
+#left{left:calc(15px + env(safe-area-inset-left))}
+#right{left:calc(25px + clamp(54px,10vw,90px) + env(safe-area-inset-left))}
+#gas{
+ right:calc(15px + env(safe-area-inset-right));
+ bottom:calc(22px + env(safe-area-inset-bottom));
+ width:clamp(57px,9vw,88px);
+ height:clamp(94px,30vh,145px);
+ background:#00ff7030;
+ border-color:#00ff8890;
+}
+#brake{
+ right:calc(27px + clamp(57px,9vw,88px) + env(safe-area-inset-right));
+ bottom:calc(22px + env(safe-area-inset-bottom));
+ width:clamp(53px,8vw,78px);
+ height:76px;
+ background:#ff204530;
+ border-color:#ff204590;
+}
+#hand{
+ right:calc(27px + clamp(57px,9vw,88px) + env(safe-area-inset-right));
+ bottom:calc(108px + env(safe-area-inset-bottom));
+ width:clamp(53px,8vw,78px);
+ height:50px;
+ background:#ffaf0030;
+ border-color:#ffcf0080;
+ font-size:11px;
+}
+#clutch{
+ left:15px;
+ bottom:calc(36px + clamp(54px,10vw,90px) + env(safe-area-inset-bottom));
+ width:70px;
+ height:45px;
+ font-size:11px;
+}
+#gears{
+ position:absolute;
+ bottom:calc(19px + env(safe-area-inset-bottom));
+ left:50%;
+ transform:translateX(-50%);
+ display:flex;
+ gap:5px;
+ pointer-events:auto;
+}
+#gears button{
+ min-width:38px;
+ padding:10px;
+ font-size:13px;
+}
+#message{
+ position:fixed;
+ bottom:28%;
+ left:50%;
+ transform:translateX(-50%);
+ padding:9px 15px;
+ border-radius:10px;
+ background:#08091bdd;
+ color:#72ffda;
+ pointer-events:none;
+ z-index:15;
+ text-align:center;
+ font-size:12px;
+}
+.setting{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:10px;
+ padding:12px 0;
+ border-bottom:1px solid #ffffff20;
+ font-size:13px;
+}
+input[type=range]{
+ width:45%;
+ accent-color:#00edff;
+}
+select{
+ background:#18223c;
+ color:white;
+ border:1px solid #ffffff30;
+ border-radius:8px;
+ padding:6px;
+}
+#diagnostic{
+ white-space:pre-wrap;
+ direction:ltr;
+ text-align:left;
+ overflow-wrap:anywhere;
+ color:#ff8199;
+ font:12px monospace;
+}
+#rotate{
+ display:none;
+ color:#ffdc64;
+ font-size:12px;
+}
+@media(orientation:portrait){
+ #rotate{display:block}
+ #gears{bottom:190px}
+ #score{top:22%}
+ #instruments{transform:scale(.85);transform-origin:top left}
+}
+@media(max-height:420px){
+ .card{padding:14px}
+ h1{font-size:32px}
+ .primary{padding:12px}
+ #speed{font-size:28px}
+ #topButtons button{padding:7px}
+}
+</style>
+</head>
+<body>
+
+<div id="world"></div>
+
+<div id="menu" class="overlay">
+ <div class="card">
+  <div class="subtitle">OPEN WORLD DRIFT • V2.0</div>
+  <h1>ROTARY <span>NIGHT</span></h1>
+  <p>دریفت شهری با موتور روتاری 13B</p>
+  <div id="rotate">برای تجربه بهتر گوشی را افقی کنید.</div>
+  <progress id="progress" max="5" value="0"></progress>
+  <div id="status">در حال آماده‌سازی بازی...</div>
+  <button id="start" class="primary" disabled>
+   استارت انجین • START
+  </button>
+  <button id="silent" class="secondary" disabled>
+   شروع بدون صدا
+  </button>
+  <button id="install" class="secondary">نصب بازی</button>
+  <div id="offlineStatus">بررسی قابلیت اجرای آفلاین...</div>
+ </div>
+</div>
+
+<div id="hud" hidden>
+ <div id="instruments">
+  <div>
+   <span id="speed">0</span>
+   <span class="unit">KM/H</span>
+   <span id="gear">1</span>
+  </div>
+  <div id="rpmTrack"><div id="rpmBar"></div></div>
+  <div id="rpmText">1150 RPM</div>
+  <div id="boostText">0.00 BAR</div>
+ </div>
+ <div id="score" hidden>
+  <strong id="points">0 PTS</strong>
+  <span id="angle">0°</span>
+ </div>
+ <div id="topButtons">
+  <button id="recover">↻</button>
+  <button id="camera">CAM</button>
+  <button id="lights">L</button>
+  <button id="pause">Ⅱ</button>
+ </div>
+</div>
+
+<div id="controls" hidden>
+ <button id="left" class="control">◀</button>
+ <button id="right" class="control">▶</button>
+ <button id="gas" class="control">GAS</button>
+ <button id="brake" class="control">BRAKE</button>
+ <button id="hand" class="control">E-BRAKE</button>
+ <button id="clutch" class="control">CLUTCH</button>
+ <div id="gears">
+  <button id="down">−</button>
+  <button id="auto">AUTO</button>
+  <button id="up">+</button>
+ </div>
+</div>
+
+<div id="message" hidden></div>
+
+<div id="settings" class="overlay" hidden>
+ <div class="card">
+  <h2>توقف و تنظیمات</h2>
+  <label class="setting">
+   رنگ خودرو
+   <input type="color" id="paint" value="#7420bb">
+  </label>
+  <label class="setting">
+   بوست توربو
+   <input type="range" id="boost" min=".4" max="1.25"
+   step=".05" value="1.25">
+   <span id="boostValue">1.25</span>
+  </label>
+  <label class="setting">
+   زاویه فرمان
+   <input type="range" id="lock" min="35" max="65" value="62">
+   <span id="lockValue">62°</span>
+  </label>
+  <label class="setting">
+   حجم صدا
+   <input type="range" id="volume" min="0" max="1"
+   step=".05" value=".5">
+  </label>
+  <label class="setting">
+   گرافیک
+   <select id="quality">
+    <option value="low">Low</option>
+    <option value="medium" selected>Medium</option>
+    <option value="high">High</option>
+   </select>
+  </label>
+  <label class="setting">
+   سطح جاده
+   <select id="surface">
+    <option value="dry">خشک</option>
+    <option value="wet">خیس</option>
+   </select>
+  </label>
+  <div id="best"></div>
+  <button id="resume" class="primary">ادامه رانندگی</button>
+  <button id="resetSettings" class="secondary">
+   بازنشانی تنظیمات
+  </button>
+  <button id="home" class="secondary">منوی اصلی</button>
+ </div>
+</div>
+
+<div id="error" class="overlay" hidden>
+ <div class="card">
+  <h2>خطا در اجرای بازی</h2>
+  <div id="diagnostic"></div>
+  <button class="primary" onclick="location.reload()">
+   تلاش مجدد
+  </button>
+  <button id="copyError">کپی خطا</button>
+ </div>
+</div>
+
+<script>
+window.showFatal=function(message){
+ document.getElementById("error").hidden=false;
+ document.getElementById("diagnostic").textContent=String(message);
+};
+window.addEventListener("error",e=>{
+ if(e.message){
+  showFatal(e.message+"\n"+e.filename+":"+e.lineno);
+ }
+});
+window.addEventListener("unhandledrejection",e=>{
+ showFatal(e.reason?.stack||e.reason);
+});
+document.getElementById("copyError").onclick=async function(){
+ try{
+  await navigator.clipboard.writeText(
+   document.getElementById("diagnostic").textContent);
+  this.textContent="کپی شد";
+ }catch{
+  this.textContent="متن خطا را دستی کپی کنید";
+ }
+};
+
+let installPrompt=null;
+window.addEventListener("beforeinstallprompt",e=>{
+ e.preventDefault();
+ installPrompt=e;
+});
+document.getElementById("install").onclick=async()=>{
+ if(installPrompt){
+  try{
+   await installPrompt.prompt();
+   await installPrompt.userChoice;
+  }catch{}
+  installPrompt=null;
+ }else{
+  document.getElementById("offlineStatus").textContent=
+  "از منوی مرورگر گزینه Install app یا Add to Home Screen را بررسی کنید.";
+ }
+};
+
+if("serviceWorker" in navigator){
+ navigator.serviceWorker.register("./sw.js",{scope:"./"})
+ .then(async()=>{
+  const registration=await navigator.serviceWorker.ready;
+  const report=()=>{
+   registration.active?.postMessage("STATUS");
+  };
+  navigator.serviceWorker.addEventListener("message",e=>{
+   if(e.data?.type==="CACHE_STATUS"){
+    document.getElementById("offlineStatus").textContent=
+    e.data.ready?"فایل‌های اصلی برای اجرای آفلاین کش شدند":
+    "کش آفلاین هنوز کامل نیست";
+   }
+  });
+  report();
+ }).catch(e=>{
+  document.getElementById("offlineStatus").textContent=
+  "اجرای آنلاین فعال است؛ خطای کش آفلاین: "+e.message;
+ });
+}else{
+ document.getElementById("offlineStatus").textContent=
+ "مرورگر از Service Worker پشتیبانی نمی‌کند.";
+}
+</script>
+
+<script type="module">
+import("./game.js").catch(e=>{
+ window.showFatal("بازی بارگذاری نشد.\n"+e.stack);
+});
+</script>
+
+</body>
+</html>
