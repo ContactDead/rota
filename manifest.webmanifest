@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Rotary Night - Open World Drift",
+  "short_name": "Rotary Night",
+  "description": "3D street drifting with a turbocharged rotary sports car",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#080913",
+  "theme_color": "#090914",
+  "categories": [
+    "games",
+    "entertainment"
+  ]
+}
