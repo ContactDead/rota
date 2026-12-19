@@ -939,6 +939,7 @@ window.addEventListener("keydown",e=>{
  if(e.code==="KeyE")manualShift(1);
 });
 
+
 window.addEventListener("keyup",e=>{
  if(keyMap[e.code]){
   keys.delete(keyMap[e.code]);
@@ -946,352 +947,426 @@ window.addEventListener("keyup",e=>{
  }
 });
 
-// ===============================
-// GAME LOOP & FINAL INITIALIZATION
-// ===============================
+window.addEventListener("blur",releaseInputs);
 
-let running = false;
-let lastTime = 0;
-let animationId = 0;
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden)releaseInputs();
+});
 
-const clock = new THREE.Clock();
+// ================================
+// VEHICLE UPDATE
+// ================================
 
-function recover(){
-  car.x = 0;
-  car.z = 0;
-  car.v = 0;
-  car.u = 0;
-  car.r = 0;
-  car.a = 0;
-  car.score = 0;
-  car.drifting = false;
-  releaseInputs();
-  message("خودرو به نقطه شروع بازگشت.");
+function updateVehicle(){
+ vehicle.position.set(car.x,0,car.z);
+
+ // Physics forward direction is local -Z.
+ vehicle.rotation.y=-car.a;
+
+ for(let i=0;i<car.wheels.length;i++){
+  const wheel=car.wheels[i];
+  const visual=wheelVisuals[i];
+
+  visual.steering.rotation.y=-wheel.steer;
+  visual.spin.rotation.x=wheel.rotation;
+ }
+
+ brakeMat.color.set(
+  inputs.brake>0||inputs.hand>0?
+  0xff1010:0xff182e
+ );
+
+ flame.visible=car.cut;
 }
 
-function pause(){
-  if(state !== "drive") return;
+// ================================
+// CAMERA
+// ================================
 
-  state = "pause";
-  releaseInputs();
-  $("settings").hidden = false;
+function updateCamera(){
+ const s=Math.sin(car.a);
+ const c=Math.cos(car.a);
 
-  $("best").textContent =
-    "بهترین امتیاز: " + Math.floor(car.best);
+ let distance=7;
+ let height=3.1;
 
-  save();
+ if(cameraMode===1){
+  distance=11;
+  height=5;
+ }
+
+ if(cameraMode===2){
+  distance=2.8;
+  height=1.65;
+ }
+
+ // Camera stays behind the vehicle.
+ const targetX=car.x-s*distance;
+ const targetZ=car.z+c*distance;
+
+ camera.position.lerp(
+  new THREE.Vector3(targetX,height,targetZ),
+  .12
+ );
+
+ camera.lookAt(
+  car.x,
+  cameraMode===2?1.15:.65,
+  car.z
+ );
 }
 
-function resume(){
-  if(state !== "pause") return;
+// ================================
+// HUD
+// ================================
 
-  $("settings").hidden = true;
-  state = "drive";
-  releaseInputs();
+function updateHUD(){
+ $("speed").textContent=
+  Math.round(car.speed*3.6);
+
+ $("gear").textContent=
+  car.gear===0?"N":
+  car.gear===-1?"R":car.gear;
+
+ $("rpmText").textContent=
+  Math.round(car.rpm)+" RPM";
+
+ $("rpmBar").style.width=
+  clamp(car.rpm/9200*100,0,100)+"%";
+
+ $("boostText").textContent=
+  car.boost.toFixed(2)+" BAR";
+
+ $("score").hidden=!car.drifting;
+
+ $("points").textContent=
+  Math.floor(car.score)+" PTS";
+
+ $("angle").textContent=
+  Math.round(car.angle)+"°";
 }
+
+// ================================
+// CAMERA & LIGHT CONTROLS
+// ================================
 
 function changeCamera(){
-  cameraMode = (cameraMode + 1) % 3;
-  message("دوربین " + (cameraMode + 1));
+ cameraMode=(cameraMode+1)%3;
+
+ message(
+  cameraMode===0?"دوربین عقب":
+  cameraMode===1?"دوربین دور":
+  "دوربین نزدیک"
+ );
 }
 
 function toggleLights(){
-  lightsOn = !lightsOn;
+ lightsOn=!lightsOn;
 
-  for(const light of headUnits){
-    light.visible = lightsOn;
-  }
+ headUnits.forEach(light=>{
+  light.visible=lightsOn;
+ });
 
-  beam.visible = lightsOn;
-  message(lightsOn ? "چراغ روشن" : "چراغ خاموش");
+ beam.visible=lightsOn;
+
+ message(lightsOn?"چراغ روشن":"چراغ خاموش");
 }
+
+// ================================
+// GEARBOX
+// ================================
 
 function manualShift(direction){
-  if(car.auto) return;
+ car.auto=false;
+ car.shift(direction);
 
-  car.shift(direction);
+ $("auto").textContent="MANUAL";
 }
 
-function updateCamera(){
-  const s = Math.sin(car.a);
-  const c = Math.cos(car.a);
-
-  let distance = 7;
-  let height = 3.1;
-
-  if(cameraMode === 1){
-    distance = 11;
-    height = 5;
-  }
-
-  if(cameraMode === 2){
-    distance = 2.8;
-    height = 1.65;
-  }
-
-  const targetX = car.x + s * distance;
-  const targetZ = car.z - c * distance;
-
-  camera.position.lerp(
-    new THREE.Vector3(targetX, height, targetZ),
-    .12
-  );
-
-  camera.lookAt(
-    car.x,
-    cameraMode === 2 ? 1.15 : .65,
-    car.z
-  );
-}
-
-function updateHUD(){
-  $("speed").textContent =
-    Math.round(car.speed * 3.6);
-
-  $("gear").textContent =
-    car.gear === 0 ? "N" :
-    car.gear === -1 ? "R" : car.gear;
-
-  $("rpmText").textContent =
-    Math.round(car.rpm) + " RPM";
-
-  $("rpmBar").style.width =
-    Math.min(100, car.rpm / 9200 * 100) + "%";
-
-  $("boostText").textContent =
-    car.boost.toFixed(2) + " BAR";
-
-  $("score").hidden = !car.drifting;
-
-  $("points").textContent =
-    Math.floor(car.score) + " PTS";
-
-  $("angle").textContent =
-    Math.round(car.angle) + "°";
-}
-
-function updateVehicle(){
-  vehicle.position.set(car.x, 0, car.z);
-  vehicle.rotation.y = car.a;
-
-  for(let i = 0; i < wheelVisuals.length; i++){
-    const visual = wheelVisuals[i];
-    const wheel = car.wheels[i];
-
-    visual.steering.rotation.y = wheel.steer;
-    visual.spin.rotation.x = wheel.rotation;
-  }
-
-  for(const light of rearLights){
-    light.material = car.throttle > .05 ||
-      inputs.brake ? brakeMat : brakeMat;
-  }
-
-  flame.visible = car.cut;
-}
-
-function frame(time){
-  animationId = requestAnimationFrame(frame);
-
-  const dt = Math.min((time - lastTime) / 1000, .04);
-  lastTime = time;
-
-  if(state === "drive"){
-    car.step(dt, inputs);
-
-    collisions();
-    effects(dt);
-    updateVehicle();
-    updateCamera();
-    updateHUD();
-    audio.update(car);
-
-    if(messageTime > 0){
-      messageTime -= dt;
-
-      if(messageTime <= 0){
-        $("message").hidden = true;
-      }
-    }
-  }
-
-  renderer.render(scene, camera);
-}
-
-function setSetting(id, value){
-  prefs[id] = value;
-  save();
-}
-
-$("start").addEventListener("click", async()=>{
-  try{
-    await audio.start();
-
-    car.reset();
-    state = "drive";
-
-    $("menu").hidden = true;
-    $("hud").hidden = false;
-    $("controls").hidden = false;
-
-    releaseInputs();
-    lastTime = performance.now();
-
-  }catch(error){
-    window.showFatal(error.stack || error.message);
-  }
+$("down").addEventListener("click",()=>{
+ manualShift(-1);
 });
 
-$("silent").addEventListener("click",()=>{
-  car.reset();
-  state = "drive";
-
-  $("menu").hidden = true;
-  $("hud").hidden = false;
-  $("controls").hidden = false;
-
-  releaseInputs();
-  lastTime = performance.now();
+$("up").addEventListener("click",()=>{
+ manualShift(1);
 });
+
+$("auto").addEventListener("click",()=>{
+ car.auto=!car.auto;
+
+ $("auto").textContent=
+  car.auto?"AUTO":"MANUAL";
+
+ message(
+  car.auto?
+  "تعویض دنده خودکار":
+  "تعویض دنده دستی"
+ );
+});
+
+// ================================
+// RECOVER
+// ================================
+
+function recover(){
+ car.reset();
+
+ releaseInputs();
+
+ message("خودرو به نقطه شروع بازگشت.");
+}
+
+$("recover").addEventListener("click",recover);
+
+// ================================
+// PAUSE & RESUME
+// ================================
+
+function pause(){
+ if(state!=="drive")return;
+
+ state="pause";
+
+ releaseInputs();
+ save();
+
+ $("best").textContent=
+  "بهترین امتیاز: "+Math.floor(car.best);
+
+ $("settings").hidden=false;
+
+ audio.pause();
+}
+
+function resume(){
+ if(state!=="pause")return;
+
+ $("settings").hidden=true;
+
+ state="drive";
+
+ audio.resume();
+ releaseInputs();
+}
 
 $("pause").addEventListener("click",pause);
 $("resume").addEventListener("click",resume);
 
-$("recover").addEventListener("click",recover);
-$("camera").addEventListener("click",changeCamera);
-$("lights").addEventListener("click",toggleLights);
+$("home").addEventListener("click",()=>{
+ save();
 
-$("down").addEventListener("click",()=>{
-  manualShift(-1);
+ releaseInputs();
+
+ state="menu";
+
+ $("settings").hidden=true;
+ $("hud").hidden=true;
+ $("controls").hidden=true;
+ $("menu").hidden=false;
+
+ audio.pause();
 });
 
-$("up").addEventListener("click",()=>{
-  manualShift(1);
-});
-
-$("auto").addEventListener("click",()=>{
-  car.auto = !car.auto;
-
-  $("auto").textContent =
-    car.auto ? "AUTO" : "MANUAL";
-
-  message(car.auto ?
-    "تعویض دنده خودکار" :
-    "تعویض دنده دستی");
-});
+// ================================
+// SETTINGS
+// ================================
 
 $("paint").addEventListener("input",e=>{
-  prefs.paint = e.target.value;
-  paint.color.set(prefs.paint);
-  save();
+ prefs.paint=e.target.value;
+
+ paint.color.set(prefs.paint);
+
+ save();
 });
 
 $("boost").addEventListener("input",e=>{
-  car.maxBoost = Number(e.target.value);
-  prefs.boost = car.maxBoost;
+ car.maxBoost=Number(e.target.value);
+ prefs.boost=car.maxBoost;
 
-  $("boostValue").textContent =
-    car.maxBoost.toFixed(2);
+ $("boostValue").textContent=
+  car.maxBoost.toFixed(2);
 
-  save();
+ save();
 });
 
 $("lock").addEventListener("input",e=>{
-  car.lock = Number(e.target.value);
-  prefs.lock = car.lock;
+ car.lock=Number(e.target.value);
+ prefs.lock=car.lock;
 
-  $("lockValue").textContent =
-    car.lock + "°";
+ $("lockValue").textContent=
+  car.lock+"°";
 
-  save();
+ save();
 });
 
 $("volume").addEventListener("input",e=>{
-  audio.volume = Number(e.target.value);
-  prefs.volume = audio.volume;
+ audio.volume=Number(e.target.value);
+ prefs.volume=audio.volume;
 
-  if(audio.master){
-    audio.master.gain.value = audio.volume;
-  }
+ if(audio.master){
+  audio.master.gain.value=audio.volume;
+ }
 
-  save();
+ save();
 });
 
 $("quality").addEventListener("change",e=>{
-  prefs.quality = e.target.value;
-  save();
-  resize();
+ prefs.quality=e.target.value;
+
+ resize();
+ save();
 });
 
 $("surface").addEventListener("change",e=>{
-  prefs.surface = e.target.value;
-  car.wet = prefs.surface === "wet";
-  save();
+ prefs.surface=e.target.value;
+ car.wet=prefs.surface==="wet";
+
+ save();
 });
 
 $("resetSettings").addEventListener("click",()=>{
-  prefs = {...defaults};
+ const best=Math.max(prefs.best,car.best);
 
-  car.maxBoost = prefs.boost;
-  car.lock = prefs.lock;
-  car.wet = false;
-  audio.volume = prefs.volume;
+ prefs={...defaults,best};
 
-  $("paint").value = prefs.paint;
-  $("boost").value = prefs.boost;
-  $("lock").value = prefs.lock;
-  $("volume").value = prefs.volume;
-  $("quality").value = prefs.quality;
-  $("surface").value = prefs.surface;
+ car.maxBoost=defaults.boost;
+ car.lock=defaults.lock;
+ car.wet=false;
 
-  paint.color.set(prefs.paint);
+ audio.volume=defaults.volume;
 
-  $("boostValue").textContent =
-    prefs.boost.toFixed(2);
+ paint.color.set(defaults.paint);
 
-  $("lockValue").textContent =
-    prefs.lock + "°";
+ $("paint").value=defaults.paint;
+ $("boost").value=defaults.boost;
+ $("lock").value=defaults.lock;
+ $("volume").value=defaults.volume;
+ $("quality").value=defaults.quality;
+ $("surface").value=defaults.surface;
 
-  if(audio.master){
-    audio.master.gain.value = prefs.volume;
+ $("boostValue").textContent=
+  defaults.boost.toFixed(2);
+
+ $("lockValue").textContent=
+  defaults.lock+"°";
+
+ if(audio.master){
+  audio.master.gain.value=audio.volume;
+ }
+
+ $("auto").textContent=
+  car.auto?"AUTO":"MANUAL";
+
+ resize();
+ save();
+
+ message("تنظیمات بازنشانی شد.");
+});
+
+// ================================
+// START GAME
+// ================================
+
+function beginGame(){
+ car.reset();
+
+ state="drive";
+
+ $("menu").hidden=true;
+ $("settings").hidden=true;
+
+ $("hud").hidden=false;
+ $("controls").hidden=false;
+
+ releaseInputs();
+
+ lastTime=performance.now();
+
+ updateVehicle();
+ updateCamera();
+ updateHUD();
+}
+
+$("start").addEventListener("click",async()=>{
+ try{
+  await audio.start();
+  beginGame();
+ }catch(error){
+  window.showFatal(error.stack||error.message);
+ }
+});
+
+$("silent").addEventListener("click",()=>{
+ beginGame();
+});
+
+// ================================
+// MAIN GAME LOOP
+// ================================
+
+let lastTime=performance.now();
+
+function frame(time){
+ requestAnimationFrame(frame);
+
+ const dt=clamp((time-lastTime)/1000,0,.05);
+
+ lastTime=time;
+
+ if(state==="drive"){
+  car.step(dt,inputs);
+
+  collisions();
+
+  effects(dt);
+
+  updateVehicle();
+  updateCamera();
+  updateHUD();
+
+  audio.update(car);
+
+  if(messageTime>0){
+   messageTime-=dt;
+
+   if(messageTime<=0){
+    $("message").hidden=true;
+   }
   }
+ }
 
-  save();
-  message("تنظیمات بازنشانی شد.");
-});
+ renderer.render(scene,camera);
+}
 
-$("home").addEventListener("click",()=>{
-  save();
-  releaseInputs();
+// ================================
+// INITIALIZATION
+// ================================
 
-  state = "menu";
+$("best").textContent=
+ "بهترین امتیاز: "+Math.floor(car.best);
 
-  $("settings").hidden = true;
-  $("hud").hidden = true;
-  $("controls").hidden = true;
-  $("menu").hidden = false;
-});
+$("paint").value=prefs.paint;
+$("boost").value=prefs.boost;
+$("lock").value=prefs.lock;
+$("volume").value=prefs.volume;
+$("quality").value=prefs.quality;
+$("surface").value=prefs.surface;
 
-$("best").textContent =
-  "بهترین امتیاز: " + Math.floor(prefs.best);
+$("boostValue").textContent=
+ prefs.boost.toFixed(2);
 
-$("paint").value = prefs.paint;
-$("boost").value = prefs.boost;
-$("lock").value = prefs.lock;
-$("volume").value = prefs.volume;
-$("quality").value = prefs.quality;
-$("surface").value = prefs.surface;
+$("lockValue").textContent=
+ prefs.lock+"°";
 
-$("boostValue").textContent =
-  prefs.boost.toFixed(2);
+$("auto").textContent=
+ car.auto?"AUTO":"MANUAL";
 
-$("lockValue").textContent =
-  prefs.lock + "°";
+updateVehicle();
+updateCamera();
 
 loading("بازی آماده است!",5);
 
-$("start").disabled = false;
-$("silent").disabled = false;
+$("start").disabled=false;
+$("silent").disabled=false;
 
 requestAnimationFrame(frame);
-
